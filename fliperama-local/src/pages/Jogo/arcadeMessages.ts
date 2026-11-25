@@ -1,4 +1,4 @@
-import { extrairPontuacao } from './extrairPontuacao'
+import { extrairDadosPlacar, extrairPontuacao, type DadosPlacar } from './extrairPontuacao'
 
 export const ARCADE_IFRAME_SANDBOX = 'allow-scripts'
 
@@ -38,18 +38,36 @@ export function sendArcadeInitMessage(
   return true
 }
 
+function origemIframeAtivoValida(
+  source: unknown,
+  activeFrame: IframeMessageTarget | null,
+): boolean {
+  return (
+    activeFrame !== null &&
+    activeFrame.isConnected &&
+    activeFrame.contentWindow !== null &&
+    source === activeFrame.contentWindow
+  )
+}
+
+export function extrairPlacarDaMensagemAtiva(
+  source: unknown,
+  activeFrame: IframeMessageTarget | null,
+  activeGameId: string,
+  data: unknown,
+): DadosPlacar | null {
+  if (!origemIframeAtivoValida(source, activeFrame)) return null
+
+  return extrairDadosPlacar(data, activeGameId)
+}
+
 export function extrairPontuacaoDaMensagemAtiva(
   source: unknown,
   activeFrame: IframeMessageTarget | null,
   activeGameId: string,
   data: unknown,
 ): number | null {
-  if (
-    activeFrame === null ||
-    !activeFrame.isConnected ||
-    activeFrame.contentWindow === null ||
-    source !== activeFrame.contentWindow
-  ) return null
+  if (!origemIframeAtivoValida(source, activeFrame)) return null
 
   return extrairPontuacao(data, activeGameId)
 }

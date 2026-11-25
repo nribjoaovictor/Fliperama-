@@ -4,7 +4,9 @@ import fastifyStatic from '@fastify/static'
 import path from 'node:path'
 import { sincronizarJogos } from './services/sincronizacaoService'
 import { prepararFilaResultados } from './services/filaResultadosService'
-import {prepararCatalogo,buscarCatalogo,} from './services/catalogoService'
+import { prepararCatalogo, buscarCatalogo } from './services/catalogoService'
+import { obterConfiguracaoG1 } from './services/configService'
+import { obterRankingJogo } from './services/rankingService'
 import { reenviarPendentes } from './services/reenvioService'
 import { registrarRotaResultados } from './routes/resultados'
 
@@ -27,18 +29,46 @@ fastify.get('/health', async () => {
   }
 })
 
+let sincronizando = false
+async function executarSyncSeguro() {
+  if (sincronizando) return buscarCatalogo()
+  sincronizando = true
+  try {
+    return await sincronizarJogos({ maxTentativasApi: 2 })
+  } finally {
+    sincronizando = false
+  }
+}
+
 fastify.get('/jogos', async () => {
   return buscarCatalogo()
 })
 
 fastify.post('/sincronizar', async () => {
-  const jogos = await sincronizarJogos()
+  const jogos = await executarSyncSeguro()
 
   return {
     sucesso: true,
     quantidade: jogos.length,
   }
 })
+
+fastify.get<{ Params: { jogoId: string }; Querystring: { limite?: string } }>(
+  '/ranking/:jogoId',
+  async (request, reply) => {
+    if (process.env.MODO_OPERACAO === 'web') {
+      return reply.code(204).send()
+    }
+
+    const limiteBruto = Number(request.query?.limite)
+    const limite =
+      Number.isFinite(limiteBruto) && limiteBruto > 0
+        ? Math.min(100, Math.floor(limiteBruto))
+        : 10
+
+    return obterRankingJogo(request.params.jogoId, limite)
+  }
+)
 
 await fastify.register(registrarRotaResultados, {
   reenviarImediato: true,
@@ -58,10 +88,17 @@ async function iniciarServidor() {
       await prepararFilaResultados()
 
       try {
-        await sincronizarJogos()
+        await executarSyncSeguro()
       } catch (erro) {
         console.error('Não foi possível atualizar os jogos. Usando o catálogo local.', erro)
       }
+
+      const { syncIntervalMs } = obterConfiguracaoG1()
+      setInterval(() => {
+        executarSyncSeguro().catch((erro) => {
+          console.error('Erro na sincronização periódica:', erro)
+        })
+      }, syncIntervalMs)
     }
 
     await fastify.listen({
@@ -74,18 +111,18 @@ async function iniciarServidor() {
     )
 
     if (!modoWeb) {
-      reenviarPendentes().catch((erro) => {
+      reenviarPendentes({ respeitarBackoff: true }).catch((erro) => {
         console.error('Erro ao reenviar resultados:', erro)
       })
 
       setInterval(() => {
-        reenviarPendentes().catch((erro) => {
+        reenviarPendentes({ respeitarBackoff: true }).catch((erro) => {
           console.error(
             'Erro ao reenviar resultados:',
             erro
           )
         })
-      }, 30_000)
+      }, 5_000)
     }
 
   } catch (erro) {

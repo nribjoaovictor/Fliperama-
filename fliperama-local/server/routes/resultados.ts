@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { adicionarResultado } from '../services/filaResultadosService'
+import { registrarPartidaNoHistorico } from '../services/rankingService'
 import { reenviarPendentes } from '../services/reenvioService'
 
 export type OpcoesRotaResultados = {
@@ -17,11 +18,33 @@ export async function registrarRotaResultados(
       jogoId?: unknown
       pontuacao?: unknown
       avaliacao?: unknown
+      duracao_s?: unknown
+      acertos?: unknown
+      erros?: unknown
+      tema?: unknown
     } | undefined
     const apelido = typeof resultado?.apelido === 'string'
       ? resultado.apelido.trim().toUpperCase() || 'ANON'
       : ''
     const anonimo = apelido === 'ANON'
+
+    const duracaoValida =
+      resultado?.duracao_s === undefined ||
+      (typeof resultado.duracao_s === 'number' &&
+        Number.isFinite(resultado.duracao_s) &&
+        resultado.duracao_s >= 0)
+    const acertosValido =
+      resultado?.acertos === undefined ||
+      (typeof resultado.acertos === 'number' &&
+        Number.isInteger(resultado.acertos) &&
+        resultado.acertos >= 0)
+    const errosValido =
+      resultado?.erros === undefined ||
+      (typeof resultado.erros === 'number' &&
+        Number.isInteger(resultado.erros) &&
+        resultado.erros >= 0)
+    const temaValido =
+      resultado?.tema === undefined || typeof resultado.tema === 'string'
 
     if (
       !resultado ||
@@ -37,9 +60,24 @@ export async function registrarRotaResultados(
       typeof resultado.avaliacao !== 'number' ||
       !Number.isInteger(resultado.avaliacao) ||
       resultado.avaliacao < 1 ||
-      resultado.avaliacao > 5
+      resultado.avaliacao > 5 ||
+      !duracaoValida ||
+      !acertosValido ||
+      !errosValido ||
+      !temaValido
     ) {
       return reply.code(400).send({ sucesso: false, erro: 'Dados da partida inválidos.' })
+    }
+
+    const temaNormalizado =
+      typeof resultado.tema === 'string' && resultado.tema.trim().length > 0
+        ? resultado.tema.trim()
+        : undefined
+    const extras = {
+      ...(resultado.duracao_s !== undefined ? { duracao_s: resultado.duracao_s as number } : {}),
+      ...(resultado.acertos !== undefined ? { acertos: resultado.acertos as number } : {}),
+      ...(resultado.erros !== undefined ? { erros: resultado.erros as number } : {}),
+      ...(temaNormalizado !== undefined ? { tema: temaNormalizado } : {}),
     }
 
     if (process.env.MODO_OPERACAO === 'web') {
@@ -65,10 +103,13 @@ export async function registrarRotaResultados(
       jogoId: resultado.jogoId,
       pontuacao: resultado.pontuacao,
       avaliacao: resultado.avaliacao,
+      ...extras,
     })
 
+    await registrarPartidaNoHistorico(resultadoSalvo)
+
     if (opcoes?.reenviarImediato) {
-      reenviarPendentes().catch((erro) => {
+      reenviarPendentes({ respeitarBackoff: true }).catch((erro) => {
         console.error('Erro ao reenviar resultados imediatamente:', erro)
       })
     }

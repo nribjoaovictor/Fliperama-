@@ -1,5 +1,5 @@
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
-import path from 'node:path'
+import { mkdir, readFile } from 'node:fs/promises'
+import { gravarArquivoAtomico } from '../utils/arquivos'
 
 const PASTA_DATA = './data'
 const PASTA_JOGOS = './data/jogos'
@@ -12,34 +12,7 @@ export type ItemCatalogo = {
   caminho: string
   versao?: string
   sha256?: string
-}
-
-async function gravarCatalogoAtomico(
-  caminhoDestino: string,
-  conteudo: string
-): Promise<void> {
-  await mkdir(path.dirname(caminhoDestino), { recursive: true })
-  const caminhoTmp = `${caminhoDestino}.tmp`
-  let handle
-  try {
-    handle = await open(caminhoTmp, 'w')
-    await handle.writeFile(conteudo, 'utf-8')
-    await handle.sync()
-  } catch (erro) {
-    if (handle) {
-      await handle.close().catch(() => {})
-    }
-    await rm(caminhoTmp, { force: true }).catch(() => {})
-    throw erro
-  }
-  await handle.close()
-
-  try {
-    await rename(caminhoTmp, caminhoDestino)
-  } catch (erro) {
-    await rm(caminhoTmp, { force: true }).catch(() => {})
-    throw erro
-  }
+  origem?: 'api' | 'fallback'
 }
 
 export async function prepararCatalogo() {
@@ -49,7 +22,7 @@ export async function prepararCatalogo() {
   try {
     await readFile(ARQUIVO_CATALOGO, 'utf-8')
   } catch {
-    await gravarCatalogoAtomico(
+    await gravarArquivoAtomico(
       ARQUIVO_CATALOGO,
       JSON.stringify([], null, 2)
     )
@@ -74,7 +47,7 @@ export async function buscarCatalogo(): Promise<ItemCatalogo[]> {
 }
 
 export async function salvarCatalogo(jogos: unknown[]) {
-  await gravarCatalogoAtomico(
+  await gravarArquivoAtomico(
     ARQUIVO_CATALOGO,
     JSON.stringify(jogos, null, 2)
   )

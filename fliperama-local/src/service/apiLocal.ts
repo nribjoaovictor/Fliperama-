@@ -1,4 +1,5 @@
 import type { Jogo } from '../types/Jogo'
+import type { RankingJogo } from '../types/Ranking'
 
 export type ResultadoPartida = {
   matricula: string
@@ -6,6 +7,10 @@ export type ResultadoPartida = {
   jogoId: string
   pontuacao: number
   avaliacao: number
+  duracao_s?: number
+  acertos?: number
+  erros?: number
+  tema?: string
 }
 
 export function obterUrlApi(): string {
@@ -72,5 +77,22 @@ export async function enviarResultado(
   }
 
   return resposta.json()
+}
+
+export async function buscarRankingJogo(
+  jogoId: string,
+  limite = 100
+): Promise<RankingJogo | null> {
+  try {
+    const resposta = await fetch(
+      `${obterUrlApi()}/ranking/${encodeURIComponent(jogoId)}?limite=${limite}`
+    )
+    if (resposta.status === 204 || !resposta.ok) {
+      return null
+    }
+    return (await resposta.json()) as RankingJogo
+  } catch {
+    return null
+  }
 }
 

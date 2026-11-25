@@ -1,6 +1,8 @@
-import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
+import { gravarArquivoAtomico } from '../utils/arquivos'
+import { extrairMetricasDefinidas } from '../utils/metricas'
 
 function obterPastaFila() {
   return './data/fila'
@@ -8,6 +10,10 @@ function obterPastaFila() {
 
 function obterPastaEnviadas() {
   return './data/enviadas'
+}
+
+function obterPastaRejeitadas() {
+  return './data/rejeitadas'
 }
 
 function caminhoArquivoFila(id: string) {
@@ -18,31 +24,14 @@ function caminhoArquivoEnviada(id: string) {
   return path.join(obterPastaEnviadas(), `${id}.json`)
 }
 
-async function gravarArquivoAtomico(
-  caminhoDestino: string,
-  conteudo: string
-): Promise<void> {
-  const caminhoTmp = `${caminhoDestino}.tmp`
-  let handle
-  try {
-    handle = await open(caminhoTmp, 'w')
-    await handle.writeFile(conteudo, 'utf-8')
-    await handle.sync()
-  } catch (erro) {
-    if (handle) {
-      await handle.close().catch(() => {})
-    }
-    await rm(caminhoTmp, { force: true }).catch(() => {})
-    throw erro
-  }
-  await handle.close()
+function caminhoArquivoRejeitada(id: string) {
+  return path.join(obterPastaRejeitadas(), `${id}.json`)
+}
 
-  try {
-    await rename(caminhoTmp, caminhoDestino)
-  } catch (erro) {
-    await rm(caminhoTmp, { force: true }).catch(() => {})
-    throw erro
-  }
+export type MotivoRejeicao = {
+  httpStatus: number
+  codigo: string
+  erro: string
 }
 
 export type ResultadoPartida = {
@@ -53,18 +42,34 @@ export type ResultadoPartida = {
   pontuacao: number
   avaliacao: number
   jogadoEm?: string
+  duracao_s?: number
+  acertos?: number
+  erros?: number
+  tema?: string
+  tentativas?: number
+  proximaTentativaEm?: string
+  ultimoErro?: string
+}
+
+export type PartidaRejeitada = ResultadoPartida & {
+  rejeicao: MotivoRejeicao & {
+    rejeitadoEm: string
+  }
 }
 
 export async function prepararFilaResultados() {
   await mkdir(obterPastaFila(), { recursive: true })
   await mkdir(obterPastaEnviadas(), { recursive: true })
+  await mkdir(obterPastaRejeitadas(), { recursive: true })
 }
 
-export async function buscarFilaResultados() {
-  const pastaFila = obterPastaFila()
+async function lerArquivosJsonDaPasta<T extends { id: string }>(
+  pasta: string,
+  rotulo: string
+): Promise<T[]> {
   let entradas: string[]
   try {
-    entradas = await readdir(pastaFila)
+    entradas = await readdir(pasta)
   } catch (erro: unknown) {
     if ((erro as NodeJS.ErrnoException).code === 'ENOENT') {
       return []
@@ -72,26 +77,35 @@ export async function buscarFilaResultados() {
     throw erro
   }
 
-  const resultados: ResultadoPartida[] = []
+  const resultados: T[] = []
 
   for (const entrada of entradas) {
     if (!entrada.endsWith('.json')) {
       continue
     }
 
-    const caminhoArquivo = path.join(pastaFila, entrada)
+    const caminhoArquivo = path.join(pasta, entrada)
     try {
       const conteudo = await readFile(caminhoArquivo, 'utf-8')
       const parsed = JSON.parse(conteudo)
       if (parsed && typeof parsed === 'object' && typeof parsed.id === 'string') {
-        resultados.push(parsed as ResultadoPartida)
+        resultados.push(parsed as T)
       } else {
-        console.warn(`Arquivo inválido na fila de resultados: ${entrada}`)
+        console.warn(`Arquivo inválido na ${rotulo}: ${entrada}`)
       }
     } catch {
-      console.warn(`Erro ao ler arquivo da fila de resultados: ${entrada}`)
+      console.warn(`Erro ao ler arquivo da ${rotulo}: ${entrada}`)
     }
   }
+
+  return resultados
+}
+
+export async function buscarFilaResultados() {
+  const resultados = await lerArquivosJsonDaPasta<ResultadoPartida>(
+    obterPastaFila(),
+    'fila de resultados'
+  )
 
   resultados.sort((a, b) => {
     const tempoA = a.jogadoEm || ''
@@ -103,6 +117,13 @@ export async function buscarFilaResultados() {
   })
 
   return resultados
+}
+
+export async function buscarRejeitadas(): Promise<PartidaRejeitada[]> {
+  return lerArquivosJsonDaPasta<PartidaRejeitada>(
+    obterPastaRejeitadas(),
+    'pasta de rejeitadas'
+  )
 }
 
 export async function removerResultado(id: string) {
@@ -139,6 +160,63 @@ export async function removerResultado(id: string) {
   }
 }
 
+async function lerRegistroFila(id: string): Promise<ResultadoPartida | null> {
+  try {
+    const conteudo = await readFile(caminhoArquivoFila(id), 'utf-8')
+    return JSON.parse(conteudo) as ResultadoPartida
+  } catch (erro: unknown) {
+    if ((erro as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null
+    }
+    throw erro
+  }
+}
+
+export async function moverResultadoParaRejeitadas(
+  id: string,
+  motivo: MotivoRejeicao
+): Promise<void> {
+  const registro = await lerRegistroFila(id)
+  if (!registro) return
+
+  const rejeitada: PartidaRejeitada = {
+    ...registro,
+    rejeicao: {
+      ...motivo,
+      rejeitadoEm: new Date().toISOString(),
+    },
+  }
+
+  await mkdir(obterPastaRejeitadas(), { recursive: true })
+  await gravarArquivoAtomico(
+    caminhoArquivoRejeitada(id),
+    JSON.stringify(rejeitada, null, 2)
+  )
+  await rm(caminhoArquivoFila(id), { force: true })
+}
+
+export async function registrarTentativaFalha(
+  id: string,
+  tentativas: number,
+  proximaTentativaEm: string,
+  ultimoErro: string
+): Promise<void> {
+  const registro = await lerRegistroFila(id)
+  if (!registro) return
+
+  const atualizado: ResultadoPartida = {
+    ...registro,
+    tentativas,
+    proximaTentativaEm,
+    ultimoErro,
+  }
+
+  await gravarArquivoAtomico(
+    caminhoArquivoFila(id),
+    JSON.stringify(atualizado, null, 2)
+  )
+}
+
 export async function adicionarResultado(
   resultado: Omit<ResultadoPartida, 'id' | 'jogadoEm'>
 ) {
@@ -148,8 +226,13 @@ export async function adicionarResultado(
   const id = randomUUID()
   const novoResultado: ResultadoPartida = {
     id,
-    ...resultado,
+    matricula: resultado.matricula,
+    apelido: resultado.apelido,
+    jogoId: resultado.jogoId,
+    pontuacao: resultado.pontuacao,
+    avaliacao: resultado.avaliacao,
     jogadoEm: new Date().toISOString(),
+    ...extrairMetricasDefinidas(resultado),
   }
 
   const caminhoDestino = caminhoArquivoFila(id)

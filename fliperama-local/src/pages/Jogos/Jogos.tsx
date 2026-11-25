@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import GameCard from '../../components/GameCard/GameCard'
+import { RankingPainel } from '../../components/RankingPainel/RankingPainel'
+import { useRankingJogo } from '../../components/RankingPainel/useRankingJogo'
 import { buscarJogos } from '../../service/apiLocal'
 import './Jogos.css'
 import type { Jogo } from '../../types/Jogo'
@@ -21,6 +23,8 @@ function Jogos({ onSelecionarJogo, onVoltarInicio }: JogosProps) {
   const [jogos, setJogos] = useState<Jogo[]>([])
   const [erro, setErro] = useState<string | null>(null)
   const tentandoRef = useRef(false)
+  const jogoAtual = erro === null ? jogos[jogoSelecionado] : undefined
+  const ranking = useRankingJogo(jogoAtual?.id, 5)
 
   const aplicarResultado = useCallback(
     (resultado: { jogos: Jogo[]; erro: string | null }) => {
@@ -132,6 +136,8 @@ function Jogos({ onSelecionarJogo, onVoltarInicio }: JogosProps) {
       <p className="jogos-instrucao">
         {erro !== null ? INSTRUCAO_CATALOGO_ERRO : INSTRUCAO_CATALOGO_PADRAO}
       </p>
+
+      {erro === null && <RankingPainel ranking={ranking} />}
     </main>
   )
 }

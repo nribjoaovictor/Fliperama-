@@ -66,7 +66,7 @@ export function adaptarHtmlDoJogo(html: string, jogoId: string, questoesJson?: s
     resultado = resultado.replace(adaptacao.funcao, (funcao) => `${funcao}\n${MARCADOR}${adaptacao.codigo}`)
   }
 
-  if (questoesJson !== undefined && /fetch\(\s*['"]questoes\.json/.test(resultado)) {
+  if (questoesJson !== undefined && /fetch\(\s*['"](\.\/)?questoes\.json/.test(resultado)) {
     resultado = embutirQuestoes(resultado, questoesJson)
   }
 

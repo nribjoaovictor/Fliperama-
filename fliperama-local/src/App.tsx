@@ -6,6 +6,7 @@ import Jogos from './pages/Jogos/Jogos'
 import Jogo from './pages/Jogo/Jogo'
 import Resultado from './pages/Resultado/Resultado'
 import type { Jogo as TipoJogo } from './types/Jogo'
+import type { DadosPlacar } from './pages/Jogo/extrairPontuacao'
 import { enviarResultado, verificarServidorLocal } from './service/apiLocal'
 import { Manage } from './pages/Manage/Manage'
 
@@ -13,7 +14,7 @@ import { Manage } from './pages/Manage/Manage'
 function App() {
   const [tela, setTela] = useState('atracao')
   const [jogoSelecionado, setJogoSelecionado] = useState<TipoJogo | null>(null)
-  const [pontuacao, setPontuacao] = useState<number | null>(null)
+  const [dadosPlacar, setDadosPlacar] = useState<DadosPlacar | null>(null)
   const [avaliacao, setAvaliacao] = useState<number | null>(null)
 
   useEffect(() => {
@@ -31,20 +32,20 @@ function App() {
 
   function voltarInicio() {
     setJogoSelecionado(null)
-    setPontuacao(null)
+    setDadosPlacar(null)
     setAvaliacao(null)
     setTela('atracao')
   }
 
   function SelecionarJogo(jogo: TipoJogo) {
     setJogoSelecionado(jogo)
-    setPontuacao(null)
+    setDadosPlacar(null)
     setAvaliacao(null)
     setTela('jogo')
   }
 
-  function FinalizarJogo(pontos: number) {
-    setPontuacao(pontos)
+  function FinalizarJogo(placar: DadosPlacar) {
+    setDadosPlacar(placar)
     setTela('resultado')
   }
 
@@ -54,7 +55,7 @@ function App() {
   }
 
   async function IdentificarJogador(matricula: string, apelido: string) {
-    if (!jogoSelecionado || pontuacao === null || avaliacao === null) {
+    if (!jogoSelecionado || dadosPlacar === null || avaliacao === null) {
       throw new Error('Partida não encontrada')
     }
 
@@ -62,8 +63,12 @@ function App() {
       matricula,
       apelido,
       jogoId: jogoSelecionado.id,
-      pontuacao,
+      pontuacao: dadosPlacar.pontos,
       avaliacao,
+      ...(dadosPlacar.duracao_s !== undefined ? { duracao_s: dadosPlacar.duracao_s } : {}),
+      ...(dadosPlacar.acertos !== undefined ? { acertos: dadosPlacar.acertos } : {}),
+      ...(dadosPlacar.erros !== undefined ? { erros: dadosPlacar.erros } : {}),
+      ...(dadosPlacar.tema !== undefined ? { tema: dadosPlacar.tema } : {}),
     }
 
     await enviarResultado(resultadoPartida)
@@ -102,10 +107,11 @@ function App() {
       />
     )
   }
-  if (tela === 'resultado' && pontuacao !== null) {
+  if (tela === 'resultado' && dadosPlacar !== null && jogoSelecionado !== null) {
     return (
       <Resultado
-        pontuacao={pontuacao}
+        jogoId={jogoSelecionado.id}
+        pontuacao={dadosPlacar.pontos}
         onConfirmar={confirmarAvaliacao}
       />
     )

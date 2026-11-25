@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
+import { RankingPainel } from '../../components/RankingPainel/RankingPainel'
+import { useRankingJogo } from '../../components/RankingPainel/useRankingJogo'
 import './Resultado.css'
 
 type ResultadoProps = {
+  jogoId: string
   pontuacao: number
   onConfirmar: (avaliacao: number) => void
 }
 
-function Resultado({ pontuacao, onConfirmar }: ResultadoProps) {
+function Resultado({ jogoId, pontuacao, onConfirmar }: ResultadoProps) {
   const [avaliacao, setAvaliacao] = useState(3)
+  const ranking = useRankingJogo(jogoId)
 
   useEffect(() => {
     function aoPressionarTecla(event: KeyboardEvent) {
@@ -73,6 +77,8 @@ function Resultado({ pontuacao, onConfirmar }: ResultadoProps) {
         <p className="resultado-confirmar">
           [ ENTER ] CONFIRMAR E IDENTIFICAR
         </p>
+
+        <RankingPainel ranking={ranking} pontuacaoAtual={pontuacao} />
       </section>
     </main>
   )
