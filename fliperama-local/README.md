@@ -34,6 +34,22 @@ Se você usar `npm run start:local` ou `npm run start:integrado`, o script cria 
 ```dotenv
 API_G1=http://localhost:4000
 TOKEN_ESTACAO=dev-estacao
+SYNC_INTERVAL_MS=300000
+SYNC_TIMEOUT_MS=45000
 PORT=3000
 CORS_ORIGIN=http://localhost:5173
 ```
+
+Para conectar à API de Gestão em produção, configure no `.env`:
+
+```dotenv
+API_G1=https://recreio-arcade-api.onrender.com
+TOKEN_ESTACAO=est_...
+```
+
+## Persistência, fila e ranking local
+
+- `data/catalogo.json`: união do catálogo sincronizado da API de Gestão (com `If-None-Match` e limpeza de jogos removidos da API) e do fallback local.
+- `data/partidas.jsonl`: histórico local append-only de todas as partidas concluídas (sem matrícula).
+- `data/ranking-oficial.json`: cópia em cache do ranking oficial da API, combinada com `partidas.jsonl` e servida em `GET /ranking/:jogoId`.
+- `data/fila/`, `data/enviadas/` e `data/rejeitadas/`: fila com backoff progressivo (5 s, 15 s, 1 min, 5 min) para falhas transitórias e isolamento de respostas definitivas (`400`, `404`, `409`) em `data/rejeitadas/`.

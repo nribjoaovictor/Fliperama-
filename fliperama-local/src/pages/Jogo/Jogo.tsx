@@ -2,11 +2,12 @@ import { useEffect, useRef, type SyntheticEvent } from 'react'
 import './Jogo.css'
 import type { Jogo as TipoJogo } from '../../types/Jogo'
 import { GameFrame } from './GameFrame'
-import { extrairPontuacaoDaMensagemAtiva, sendArcadeInitMessage } from './arcadeMessages'
+import { extrairPlacarDaMensagemAtiva, sendArcadeInitMessage } from './arcadeMessages'
+import type { DadosPlacar } from './extrairPontuacao'
 
 type JogoProps = {
   jogo: TipoJogo
-  onFinalizar: (pontuacao: number)=> void
+  onFinalizar: (placar: DadosPlacar) => void
   onVoltarInicio: () => void
 }
 
@@ -20,16 +21,16 @@ function Jogo({ jogo, onFinalizar, onVoltarInicio }: JogoProps) {
     function receberMensagem(event: MessageEvent) {
       if (finalizado.current) return
 
-      const pontuacao = extrairPontuacaoDaMensagemAtiva(
+      const placar = extrairPlacarDaMensagemAtiva(
         event.source,
         iframe.current,
         jogo.id,
         event.data,
       )
-      if (pontuacao === null) return
+      if (placar === null) return
 
       finalizado.current = true
-      onFinalizar(pontuacao)
+      onFinalizar(placar)
     }
 
     window.addEventListener('message', receberMensagem)

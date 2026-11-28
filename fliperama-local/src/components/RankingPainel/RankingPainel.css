@@ -1,0 +1,94 @@
+.ranking-painel {
+  width: min(560px, 100%);
+  margin-top: 24px;
+  padding: 18px 22px;
+  border: 2px solid #00f5ff;
+  background: rgba(9, 9, 24, 0.92);
+  box-shadow: 0 0 14px rgba(0, 245, 255, 0.25);
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.ranking-painel-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.ranking-painel-cabecalho h2 {
+  margin: 0;
+  color: #00f5ff;
+  font-size: 18px;
+  letter-spacing: 3px;
+}
+
+.ranking-selo {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  border: 1px solid currentColor;
+}
+
+.ranking-selo-oficial {
+  color: #39ff14;
+  background: rgba(57, 255, 20, 0.12);
+}
+
+.ranking-selo-local {
+  color: #ffe600;
+  background: rgba(255, 230, 0, 0.12);
+}
+
+.ranking-painel-vazio {
+  margin: 8px 0 0;
+  color: #b5b5cc;
+  font-size: 15px;
+}
+
+.ranking-painel-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ranking-painel-item {
+  display: grid;
+  grid-template-columns: 48px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 16px;
+}
+
+.ranking-posicao {
+  color: #ffe600;
+  font-weight: bold;
+}
+
+.ranking-apelido {
+  color: #ffffff;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.ranking-pontos {
+  color: #39ff14;
+  font-weight: bold;
+}
+
+.ranking-previa {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 245, 255, 0.35);
+  color: #ffe600;
+  font-size: 15px;
+  letter-spacing: 1.5px;
+  text-align: center;
+}
