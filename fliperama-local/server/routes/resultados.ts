@@ -106,7 +106,13 @@ export async function registrarRotaResultados(
       ...extras,
     })
 
-    await registrarPartidaNoHistorico(resultadoSalvo)
+    // A partida já está na fila: falha no histórico não pode virar 500,
+    // senão o reenvio da tela duplica o placar com outro id_partida.
+    try {
+      await registrarPartidaNoHistorico(resultadoSalvo)
+    } catch (erro) {
+      console.error('Erro ao gravar partida no histórico local:', erro)
+    }
 
     if (opcoes?.reenviarImediato) {
       reenviarPendentes({ respeitarBackoff: true }).catch((erro) => {

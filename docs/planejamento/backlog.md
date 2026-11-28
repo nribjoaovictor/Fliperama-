@@ -548,6 +548,7 @@ Construir tela de diagnóstico, exportar dados da sessão, implementar os três 
 | Poucos jogadores no teste de campo do pátio | Risco de validação | Médio | Marcar teste em dias movimentados (13 a 16/10) e organizar escala entre os integrantes |
 | Jogo travar em tela preta ou durar tempo excessivo | Risco de uso | Médio | Adotar timeouts automáticos (15 s para carregar, 5 min de partida) com retorno ao painel |
 | Falha física de tecla durante o uso no pátio | Risco de hardware | Médio | Manter tela de mapa e suporte a remapeamento persistente em `teclas.json` |
+| Partidas de jogos do Fallback Local rejeitadas com `404` antes da aprovação do jogo na API nunca chegam ao ranking oficial, pois nada devolve `data/rejeitadas/` à fila | Pendência técnica | Médio | Decidir se as partidas de `data/rejeitadas/` devem voltar à fila quando o jogo passar a constar no Catálogo Oficial |
 
 ---
 

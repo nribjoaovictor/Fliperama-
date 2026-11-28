@@ -29,7 +29,7 @@ import {
   calcularProximoIntervaloMs,
   reenviarPendentes,
 } from '../server/services/reenvioService'
-import { sincronizarJogos } from '../server/services/sincronizacaoService'
+import { JOGOS, sincronizarJogos } from '../server/services/sincronizacaoService'
 import { extrairPlacarDaMensagemAtiva } from '../src/pages/Jogo/arcadeMessages'
 import {
   extrairDadosPlacar,
@@ -538,6 +538,91 @@ test('Fatia 2: POST /resultados valida e persiste duracao_s, acertos, erros e te
     })
     assert.equal(invalido.statusCode, 400)
   } finally {
+    await fastify.close()
+    process.chdir(pastaOriginal)
+    await rm(pastaTeste, { recursive: true, force: true })
+  }
+})
+
+test('Fatia 1: sincronização periódica não rebaixa do GitHub fallbacks já presentes em disco', async () => {
+  const pastaTeste = await mkdtemp(path.join(tmpdir(), 'fliperama-fallback-periodico-'))
+  const pastaOriginal = process.cwd()
+  const fetchOriginal = globalThis.fetch
+  const urlsChamadas: string[] = []
+
+  try {
+    process.chdir(pastaTeste)
+    await prepararCatalogo()
+
+    for (const jogo of JOGOS) {
+      const nomeRepositorio = jogo.repositorio.split('/').pop()
+      const caminhoHtml = path.join('data/jogos', `${nomeRepositorio}-main`, jogo.arquivoInicial)
+      await mkdir(path.dirname(caminhoHtml), { recursive: true })
+      await writeFile(
+        caminhoHtml,
+        '<html><script>/* fliperama: placar da copia local */</script></html>',
+        'utf-8'
+      )
+    }
+
+    globalThis.fetch = async (url) => {
+      urlsChamadas.push(String(url))
+      if (String(url).endsWith('/api/jogos')) {
+        return new Response(JSON.stringify([]), { status: 200 })
+      }
+      throw new Error(`URL inesperada: ${url}`)
+    }
+
+    const catalogo = await sincronizarJogos({
+      atualizarFallbackExistente: false,
+      maxTentativasApi: 1,
+      atrasoRetryMs: 0,
+    })
+
+    assert.equal(urlsChamadas.some((url) => url.includes('github.com')), false)
+    assert.deepEqual(
+      catalogo.map((item) => item.id).sort(),
+      JOGOS.map((jogo) => jogo.id).sort()
+    )
+    assert.ok(catalogo.every((item) => item.origem === 'fallback'))
+  } finally {
+    globalThis.fetch = fetchOriginal
+    process.chdir(pastaOriginal)
+    await rm(pastaTeste, { recursive: true, force: true })
+  }
+})
+
+test('POST /resultados responde 200 sem duplicar a fila quando o histórico local falha', async () => {
+  const pastaTeste = await mkdtemp(path.join(tmpdir(), 'fliperama-historico-falha-'))
+  const pastaOriginal = process.cwd()
+  const fastify = Fastify()
+  const consoleErrorOriginal = console.error
+
+  try {
+    process.chdir(pastaTeste)
+    await prepararFilaResultados()
+    // Diretório no lugar do arquivo força EISDIR no appendFile do histórico.
+    await mkdir('data/partidas.jsonl', { recursive: true })
+    console.error = () => {}
+
+    await fastify.register(registrarRotaResultados)
+    const resposta = await fastify.inject({
+      method: 'POST',
+      url: '/resultados',
+      payload: {
+        matricula: '',
+        apelido: 'ANA',
+        jogoId: 'orbita-do-saber',
+        pontuacao: 100,
+        avaliacao: 4,
+      },
+    })
+
+    assert.equal(resposta.statusCode, 200)
+    assert.equal(resposta.json().sucesso, true)
+    assert.equal((await buscarFilaResultados()).length, 1)
+  } finally {
+    console.error = consoleErrorOriginal
     await fastify.close()
     process.chdir(pastaOriginal)
     await rm(pastaTeste, { recursive: true, force: true })

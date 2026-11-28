@@ -61,6 +61,8 @@ type JogoRemotoG1 = {
 
 export type OpcoesSincronizacao = {
   incluirFallbackGithub?: boolean
+  /** false: não rebaixa do GitHub fallbacks já presentes em disco (usado no ciclo periódico). */
+  atualizarFallbackExistente?: boolean
   maxTentativasApi?: number
   atrasoRetryMs?: number
   timeoutMs?: number
@@ -245,6 +247,7 @@ async function limparJogosObsoletosDaApi(
 
 export async function sincronizarJogos(opcoes: OpcoesSincronizacao = {}) {
   const incluirFallback = opcoes.incluirFallbackGithub ?? true
+  const atualizarFallbackExistente = opcoes.atualizarFallbackExistente ?? true
 
   await mkdir(PASTA_JOGOS, {
     recursive: true,
@@ -285,14 +288,28 @@ export async function sincronizarJogos(opcoes: OpcoesSincronizacao = {}) {
         continue
       }
 
-      console.log(`Baixando ${jogo.nome}...`)
       const nomeRepositorio = jogo.repositorio.split('/').pop()
       const caminhoHtmlLocal = path.join(
         PASTA_JOGOS,
         `${nomeRepositorio}-main`,
         jogo.arquivoInicial
       )
+      const itemFallback: ItemCatalogo = {
+        id: jogo.id,
+        nome: jogo.nome,
+        autores: jogo.autores,
+        origem: 'fallback',
+        caminho:
+          `http://localhost:3000/arquivos-jogos/${nomeRepositorio}-main/${jogo.arquivoInicial}`,
+      }
 
+      // A cópia em disco já foi readaptada no início da sincronização.
+      if (!atualizarFallbackExistente && existsSync(caminhoHtmlLocal)) {
+        catalogo.push(itemFallback)
+        continue
+      }
+
+      console.log(`Baixando ${jogo.nome}...`)
       const urlZip =
         `${jogo.repositorio}/archive/refs/heads/main.zip`
 
@@ -326,14 +343,7 @@ export async function sincronizarJogos(opcoes: OpcoesSincronizacao = {}) {
         }
       }
 
-      catalogo.push({
-        id: jogo.id,
-        nome: jogo.nome,
-        autores: jogo.autores,
-        origem: 'fallback',
-        caminho:
-          `http://localhost:3000/arquivos-jogos/${nomeRepositorio}-main/${jogo.arquivoInicial}`,
-      })
+      catalogo.push(itemFallback)
     }
   }
 

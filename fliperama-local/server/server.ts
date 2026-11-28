@@ -2,7 +2,7 @@ import Fastify from 'fastify'
 import cors from '@fastify/cors'
 import fastifyStatic from '@fastify/static'
 import path from 'node:path'
-import { sincronizarJogos } from './services/sincronizacaoService'
+import { sincronizarJogos, type OpcoesSincronizacao } from './services/sincronizacaoService'
 import { prepararFilaResultados } from './services/filaResultadosService'
 import { prepararCatalogo, buscarCatalogo } from './services/catalogoService'
 import { obterConfiguracaoG1 } from './services/configService'
@@ -30,11 +30,11 @@ fastify.get('/health', async () => {
 })
 
 let sincronizando = false
-async function executarSyncSeguro() {
+async function executarSyncSeguro(opcoes: OpcoesSincronizacao = {}) {
   if (sincronizando) return buscarCatalogo()
   sincronizando = true
   try {
-    return await sincronizarJogos({ maxTentativasApi: 2 })
+    return await sincronizarJogos({ maxTentativasApi: 2, ...opcoes })
   } finally {
     sincronizando = false
   }
@@ -95,7 +95,8 @@ async function iniciarServidor() {
 
       const { syncIntervalMs } = obterConfiguracaoG1()
       setInterval(() => {
-        executarSyncSeguro().catch((erro) => {
+        // Ciclo periódico: só a API de Gestão; fallbacks já em disco não são rebaixados do GitHub.
+        executarSyncSeguro({ atualizarFallbackExistente: false }).catch((erro) => {
           console.error('Erro na sincronização periódica:', erro)
         })
       }, syncIntervalMs)
